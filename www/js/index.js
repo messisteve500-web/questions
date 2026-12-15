@@ -82,6 +82,11 @@ function renderAnswers(answers) {
 }
 
 function renderQuestion(data) {
+    if (!data || !data.question || !Array.isArray(data.answers)) {
+        console.error('Question invalide reçue');
+        return;
+    }
+
     currentQuestion = {
         question: data.question,
         answers: data.answers
@@ -90,6 +95,22 @@ function renderQuestion(data) {
     questionText.textContent = data.question;
     renderAnswers(data.answers);
     updateFavoriteButton();
+
+    // Synchronisation avec la fenêtre flottante
+    if (window.QuestionsOverlay &&
+        localStorage.getItem('questions_overlay_active') === 'true') {
+
+        QuestionsOverlay.update(
+            data.question,
+            data.answers,
+            function () {
+                console.log('Questions AI : synchronisation réussie');
+            },
+            function (error) {
+                console.error('Erreur de synchronisation :', error);
+            }
+        );
+    }
 }
 
 async function generateQuestion() {

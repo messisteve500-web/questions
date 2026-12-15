@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin xmlns="http://apache.org/cordova/ns/plugins/1.0"
+        id="questions-overlay" version="1.0.0">
+    <name>QuestionsOverlay</name>
+    <js-module src="www/QuestionsOverlay.js" name="QuestionsOverlay">
+        <clobbers target="window.QuestionsOverlay"/>
+    </js-module>
+    <platform name="android">
+        <config-file target="AndroidManifest.xml" parent="/manifest">
+            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+        </config-file>
+        <config-file target="res/xml/config.xml" parent="/*">
+            <feature name="QuestionsOverlay">
+                <param name="android-package"
+                       value="com.questions.overlay.QuestionsOverlay"/>
+            </feature>
+        </config-file>
+        <source-file src="src/android/QuestionsOverlay.java"
+                     target-dir="src/com/questions/overlay"/>
+    </platform>
+</plugin>

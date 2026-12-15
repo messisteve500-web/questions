@@ -1,0 +1,10 @@
+{
+  "name": "questions-overlay",
+  "version": "1.0.0",
+  "description": "Floating overlay plugin for Questions",
+  "main": "www/QuestionsOverlay.js",
+  "cordova": {
+    "id": "questions-overlay",
+    "platforms": ["android"]
+  }
+}
