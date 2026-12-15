@@ -1,9 +1,22 @@
 package com.questions.overlay;
 
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import org.apache.cordova.CordovaPlugin;
 import org.apache.cordova.CallbackContext;
@@ -12,38 +25,256 @@ import org.json.JSONException;
 
 public class QuestionsOverlay extends CordovaPlugin {
 
+    private WindowManager wm;
+    private LinearLayout root, panel;
+    private TextView questionView, answersView;
+    private WindowManager.LayoutParams params;
+    private String question = "Questions AI";
+    private String answers = "";
+    private boolean expanded = false;
+
+    private int dp(float value) {
+        return (int)(value * cordova.getActivity()
+            .getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable background(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    private TextView text(String value, int size, int color) {
+        TextView t = new TextView(cordova.getActivity());
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setPadding(dp(12), dp(8), dp(12), dp(8));
+        return t;
+    }
+
+    private boolean permitted() {
+        return Build.VERSION.SDK_INT < 23 ||
+            Settings.canDrawOverlays(cordova.getActivity());
+    }
+
+    private void createOverlay() {
+        if (root != null) return;
+
+        Context c = cordova.getActivity();
+        wm = (WindowManager)c.getSystemService(Context.WINDOW_SERVICE);
+
+        root = new LinearLayout(c);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.RIGHT);
+        root.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+        panel = new LinearLayout(c);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(background(Color.rgb(24,26,43), 20));
+        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+        LinearLayout header = new LinearLayout(c);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = text("🤖 Questions AI", 17, Color.WHITE);
+        title.setTypeface(null, Typeface.BOLD);
+        header.addView(title, new LinearLayout.LayoutParams(
+            0, -2, 1));
+
+        Button close = new Button(c);
+        close.setText("✕");
+        close.setOnClickListener(v -> togglePanel());
+        header.addView(close);
+
+        panel.addView(header);
+
+        questionView = text(question, 16, Color.WHITE);
+        questionView.setTypeface(null, Typeface.BOLD);
+        panel.addView(questionView);
+
+        ScrollView scroll = new ScrollView(c);
+        answersView = text(answers, 15, Color.LTGRAY);
+        scroll.addView(answersView);
+        panel.addView(scroll, new LinearLayout.LayoutParams(
+            dp(270), dp(220)));
+
+        root.addView(panel);
+        panel.setVisibility(View.GONE);
+
+        Button bubble = new Button(c);
+        bubble.setText("🤖");
+        bubble.setTextSize(23);
+        bubble.setBackground(background(Color.rgb(85,65,220), 50));
+        bubble.setOnClickListener(v -> togglePanel());
+
+        root.addView(bubble, new LinearLayout.LayoutParams(
+            dp(60), dp(60)));
+
+        params = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT);
+
+        params.gravity = Gravity.TOP | Gravity.RIGHT;
+        params.x = dp(12);
+        params.y = dp(180);
+
+        // Déplacement de la bulle avec le doigt
+        bubble.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int startX, startY;
+            boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startX = params.x;
+                        startY = params.y;
+                        moved = false;
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE:
+                        int dx = (int)(downX - e.getRawX());
+                        int dy = (int)(e.getRawY() - downY);
+                        if (Math.abs(dx) > dp(5) ||
+                            Math.abs(dy) > dp(5)) moved = true;
+                        params.x = Math.max(0, startX + dx);
+                        params.y = Math.max(0, startY + dy);
+                        try { wm.updateViewLayout(root, params); }
+                        catch (Exception ignored) {}
+                        return true;
+
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) togglePanel();
+                        return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private void togglePanel() {
+        if (panel == null) return;
+        expanded = !expanded;
+        panel.setVisibility(expanded ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateContent(String q, JSONArray a) {
+        question = q;
+        StringBuilder b = new StringBuilder();
+
+        if (a != null) {
+            for (int i = 0; i < a.length(); i++) {
+                b.append("• ")
+                 .append(a.optString(i))
+                 .append("\n\n");
+            }
+        }
+
+        answers = b.toString();
+
+        if (questionView != null) {
+            questionView.setText(question);
+            answersView.setText(answers);
+        }
+    }
+
+    private void showOverlay(CallbackContext cb) {
+        cordova.getActivity().runOnUiThread(() -> {
+            try {
+                if (!permitted()) {
+                    cb.error("Autorisation de superposition non accordée");
+                    return;
+                }
+
+                createOverlay();
+
+                if (root.getParent() == null) {
+                    wm.addView(root, params);
+                }
+
+                cb.success("Bulle Questions affichée");
+            } catch (Exception e) {
+                cb.error(e.getMessage());
+            }
+        });
+    }
+
+    private void hideOverlay(CallbackContext cb) {
+        cordova.getActivity().runOnUiThread(() -> {
+            try {
+                if (root != null && root.getParent() != null) {
+                    wm.removeView(root);
+                }
+                root = null;
+                panel = null;
+                questionView = null;
+                answersView = null;
+                cb.success("Bulle masquée");
+            } catch (Exception e) {
+                cb.error(e.getMessage());
+            }
+        });
+    }
+
     @Override
     public boolean execute(String action, JSONArray args,
-                           CallbackContext callback) throws JSONException {
+                           CallbackContext cb) throws JSONException {
 
         if ("requestPermission".equals(action)) {
-            if (Build.VERSION.SDK_INT >= 23 &&
-                !Settings.canDrawOverlays(cordova.getActivity())) {
-
+            if (permitted()) {
+                cb.success("Autorisation déjà accordée");
+            } else {
                 Intent intent = new Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" +
-                    cordova.getActivity().getPackageName())
-                );
-
+                        cordova.getActivity().getPackageName()));
                 cordova.getActivity().startActivity(intent);
-                callback.success("Autorisation à accorder dans Android");
-            } else {
-                callback.success("Autorisation accordée");
+                cb.success("Accorde l'autorisation puis réessaie");
             }
             return true;
         }
 
         if ("show".equals(action)) {
-            callback.error("Bulle flottante à implémenter");
+            showOverlay(cb);
             return true;
         }
 
         if ("hide".equals(action)) {
-            callback.success("Masquée");
+            hideOverlay(cb);
+            return true;
+        }
+
+        if ("update".equals(action)) {
+            String q = args.optString(0, "Question");
+            JSONArray a = args.optJSONArray(1);
+            cordova.getActivity().runOnUiThread(() -> {
+                updateContent(q, a);
+                cb.success("Contenu actualisé");
+            });
             return true;
         }
 
         return false;
+    }
+
+    @Override
+    public void onDestroy() {
+        try {
+            if (root != null && root.getParent() != null) {
+                wm.removeView(root);
+            }
+        } catch (Exception ignored) {}
+        super.onDestroy();
     }
 }

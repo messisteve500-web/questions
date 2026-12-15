@@ -321,3 +321,27 @@ document.getElementById("apply-robot").addEventListener("click", () => {
 updateRobotPreview(selectedRobot);
 
 // ===== FIN PERSONNALISATION =====
+
+function activateQuestionsBubble() {
+    if (!window.QuestionsOverlay) {
+        alert("Plugin QuestionsOverlay non disponible");
+        return;
+    }
+
+    QuestionsOverlay.requestPermission(function () {
+        QuestionsOverlay.show(function () {
+            localStorage.setItem(
+                "questions_overlay_active",
+                "true"
+            );
+            alert("Bulle Questions activée !");
+        }, function (err) {
+            console.error(err);
+            alert("Erreur : " + err);
+        });
+    }, function (err) {
+        console.error(err);
+        alert("Permission : " + err);
+    });
+}
+
