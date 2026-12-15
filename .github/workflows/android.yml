@@ -1,10 +1,17 @@
+
 name: Build Questions Android
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -24,22 +31,39 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-
-      - name: Install Cordova
-        run: npm install -g cordova
+          cache: gradle
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Add Android platform
-        run: cordova platform add android
+      - name: Add Android
+        run: |
+          if [ ! -d platforms/android ]; then
+            npx cordova platform add android
+          fi
+
+      - name: Configure Gradle retry
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<'EOF'
+          org.gradle.daemon=false
+          org.gradle.parallel=false
+          org.gradle.caching=true
+          systemProp.http.connectionTimeout=60000
+          systemProp.http.socketTimeout=60000
+          EOF
 
       - name: Build APK
-        run: cordova build android --debug
+        run: |
+          cd platforms/android
+          ./gradlew cdvBuildDebug \
+            --no-daemon \
+            --max-workers=2 \
+            --retry 3
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Questions-APK
-          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          name: Questions-debug
+          path: platforms/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
