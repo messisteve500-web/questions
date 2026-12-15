@@ -251,3 +251,52 @@ favoriteBtn.addEventListener('click', toggleFavorite);
 
 renderFavorites();
 generateQuestion();
+
+// ===== PERSONNALISATION DU ROBOT IA =====
+
+const robots = {
+    blue: "Bleu",
+    neon: "Néon",
+    violet: "Violet",
+    "blue-neon": "Bleu néon",
+    "violet-neon": "Violet néon",
+    red: "Rouge",
+    black: "Noir"
+};
+
+let selectedRobot =
+    localStorage.getItem("questions_robot") || "blue";
+
+function updateRobotPreview(robot) {
+    const preview = document.getElementById("robot-preview");
+    const name = document.getElementById("robot-preview-name");
+
+    if (!preview || !name || !robots[robot]) return;
+
+    preview.className = "robot-avatar " + robot;
+    name.textContent = robots[robot];
+
+    document.querySelectorAll(".robot-option").forEach(btn => {
+        btn.classList.toggle(
+            "selected",
+            btn.dataset.robot === robot
+        );
+    });
+}
+
+document.querySelectorAll(".robot-option").forEach(btn => {
+    btn.addEventListener("click", () => {
+        selectedRobot = btn.dataset.robot;
+        updateRobotPreview(selectedRobot);
+    });
+});
+
+document.getElementById("apply-robot").addEventListener("click", () => {
+    localStorage.setItem("questions_robot", selectedRobot);
+    updateRobotPreview(selectedRobot);
+    notify("Robot " + robots[selectedRobot] + " sélectionné !");
+});
+
+updateRobotPreview(selectedRobot);
+
+// ===== FIN PERSONNALISATION =====

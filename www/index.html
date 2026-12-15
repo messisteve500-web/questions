@@ -34,6 +34,9 @@
     <button class="nav-btn" data-page="favorites">
         ♡ Favoris
     </button>
+    <button class="nav-btn" data-page="robot">
+        🤖 Robot IA
+    </button>
 </nav>
 
 <main>
@@ -100,6 +103,55 @@
 
 </section>
 
+
+<section id="robot-page" class="page">
+    <div class="intro">
+        <span class="eyebrow">PERSONNALISATION IA</span>
+        <h2>Ton robot<br><span>à ton image.</span></h2>
+        <p>Choisis l'apparence de ton assistant flottant.</p>
+    </div>
+
+    <div class="robot-preview-card">
+        <span class="robot-label">APERÇU DU ROBOT</span>
+        <div id="robot-preview" class="robot-avatar blue">🤖</div>
+        <h3 id="robot-preview-name">Bleu</h3>
+    </div>
+
+    <div class="robot-grid">
+        <button class="robot-option" data-robot="blue">
+            <span class="robot-avatar blue">🤖</span>
+            <span>Bleu</span>
+        </button>
+        <button class="robot-option" data-robot="neon">
+            <span class="robot-avatar neon">🤖</span>
+            <span>Néon</span>
+        </button>
+        <button class="robot-option" data-robot="violet">
+            <span class="robot-avatar violet">🤖</span>
+            <span>Violet</span>
+        </button>
+        <button class="robot-option" data-robot="blue-neon">
+            <span class="robot-avatar blue-neon">🤖</span>
+            <span>Bleu néon</span>
+        </button>
+        <button class="robot-option" data-robot="violet-neon">
+            <span class="robot-avatar violet-neon">🤖</span>
+            <span>Violet néon</span>
+        </button>
+        <button class="robot-option" data-robot="red">
+            <span class="robot-avatar red">🤖</span>
+            <span>Rouge</span>
+        </button>
+        <button class="robot-option" data-robot="black">
+            <span class="robot-avatar black">🤖</span>
+            <span>Noir</span>
+        </button>
+    </div>
+
+    <button id="apply-robot" class="primary-btn">
+        ✓ Appliquer mon robot
+    </button>
+</section>
 </main>
 
 <div id="toast" class="toast"></div>
