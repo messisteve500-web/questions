@@ -189,6 +189,16 @@ public class QuestionsOverlay extends CordovaPlugin {
         }
     }
 
+    private void updateTextContent(String value) {
+        question = "🤖 Réponse Gemini";
+        answers = value;
+
+        if (questionView != null) {
+            questionView.setText(question);
+            answersView.setText(answers);
+        }
+    }
+
     private void showOverlay(CallbackContext cb) {
         cordova.getActivity().runOnUiThread(() -> {
             try {
@@ -252,6 +262,34 @@ public class QuestionsOverlay extends CordovaPlugin {
 
         if ("hide".equals(action)) {
             hideOverlay(cb);
+            return true;
+        }
+
+        if ("updateText".equals(action)) {
+            String value = args.optString(0, "");
+
+            cordova.getActivity().runOnUiThread(() -> {
+                try {
+                    if (!permitted()) {
+                        cb.error("Autorisation de superposition non accordée");
+                        return;
+                    }
+
+                    createOverlay();
+
+                    if (root.getParent() == null) {
+                        wm.addView(root, params);
+                    }
+
+                    updateTextContent(value);
+                    expanded = true;
+                    panel.setVisibility(View.VISIBLE);
+
+                    cb.success("Réponse Gemini affichée");
+                } catch (Exception e) {
+                    cb.error(e.getMessage());
+                }
+            });
             return true;
         }
 

@@ -14,6 +14,11 @@ module.exports = {
             [question, answers]);
     },
 
+    updateText: function(text, success, error) {
+        exec(success, error, 'QuestionsOverlay', 'updateText',
+            [text]);
+    },
+
     requestPermission: function(success, error) {
         exec(success, error, 'QuestionsOverlay',
             'requestPermission', []);
