@@ -323,25 +323,44 @@ updateRobotPreview(selectedRobot);
 // ===== FIN PERSONNALISATION =====
 
 function activateQuestionsBubble() {
-    if (!window.QuestionsOverlay) {
-        alert("Plugin QuestionsOverlay non disponible");
+    const overlay = window.QuestionsOverlay;
+
+    if (!overlay) {
+        notify("Plugin QuestionsOverlay non disponible.");
         return;
     }
 
-    QuestionsOverlay.requestPermission(function () {
-        QuestionsOverlay.show(function () {
-            localStorage.setItem(
-                "questions_overlay_active",
-                "true"
+    overlay.requestPermission(function (message) {
+        if (String(message).includes("déjà accordée")) {
+            overlay.show(function () {
+                localStorage.setItem(
+                    "questions_overlay_active",
+                    "true"
+                );
+                notify("Assistant flottant activé !");
+            }, function (err) {
+                console.error(err);
+                notify("Erreur d'affichage : " + err);
+            });
+        } else {
+            notify(
+                "Autorise l'affichage par-dessus les applications, " +
+                "reviens ici et appuie encore sur Activer."
             );
-            alert("Bulle Questions activée !");
-        }, function (err) {
-            console.error(err);
-            alert("Erreur : " + err);
-        });
+        }
     }, function (err) {
         console.error(err);
-        alert("Permission : " + err);
+        notify("Erreur d'autorisation : " + err);
     });
 }
 
+const activateBubbleButton = document.getElementById(
+    "activate-questions-bubble"
+);
+
+if (activateBubbleButton) {
+    activateBubbleButton.addEventListener(
+        "click",
+        activateQuestionsBubble
+    );
+}
