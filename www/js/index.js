@@ -1,0 +1,253 @@
+const API = 'http://127.0.0.1:8787/question';
+
+const questionText = document.getElementById('question-text');
+const answersContainer = document.getElementById('answers');
+const favoriteBtn = document.getElementById('favorite-btn');
+const newQuestionBtn = document.getElementById('new-question');
+const copyQuestionBtn = document.getElementById('copy-question');
+const favoritesList = document.getElementById('favorites-list');
+const emptyFavorites = document.getElementById('empty-favorites');
+const toast = document.getElementById('toast');
+
+let currentQuestion = null;
+let favorites = JSON.parse(localStorage.getItem('questions_favorites') || '[]');
+let loading = false;
+
+function notify(message) {
+    toast.textContent = message;
+    toast.classList.add('show');
+
+    setTimeout(() => {
+        toast.classList.remove('show');
+    }, 2200);
+}
+
+async function copyText(text) {
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+        } else {
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+
+            const success = document.execCommand('copy');
+            area.remove();
+
+            if (!success) throw new Error('Copy failed');
+        }
+
+        notify('Copié dans le presse-papiers !');
+    } catch (e) {
+        notify('Impossible de copier.');
+    }
+}
+
+function setLoading(state) {
+    loading = state;
+    newQuestionBtn.classList.toggle('loading', state);
+    newQuestionBtn.disabled = state;
+    newQuestionBtn.innerHTML = state
+        ? '⏳ Génération en cours...'
+        : '<span>↻</span> Nouvelle question';
+}
+
+function renderAnswers(answers) {
+    answersContainer.innerHTML = '';
+
+    answers.forEach((answer, index) => {
+        const row = document.createElement('div');
+        row.className = 'answer';
+
+        const number = document.createElement('div');
+        number.className = 'answer-number';
+        number.textContent = String(index + 1);
+
+        const text = document.createElement('div');
+        text.className = 'answer-text';
+        text.textContent = answer;
+
+        const copy = document.createElement('button');
+        copy.className = 'copy-answer';
+        copy.textContent = '▢';
+        copy.title = 'Copier cette réponse';
+        copy.addEventListener('click', () => copyText(answer));
+
+        row.append(number, text, copy);
+        answersContainer.appendChild(row);
+    });
+}
+
+function renderQuestion(data) {
+    currentQuestion = {
+        question: data.question,
+        answers: data.answers
+    };
+
+    questionText.textContent = data.question;
+    renderAnswers(data.answers);
+    updateFavoriteButton();
+}
+
+async function generateQuestion() {
+    if (loading) return;
+
+    setLoading(true);
+    questionText.textContent = 'Gemini prépare une question...';
+    answersContainer.innerHTML = '';
+    favoriteBtn.disabled = true;
+
+    try {
+        const response = await fetch(API, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                type: 'question'
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error('Serveur Gemini indisponible');
+        }
+
+        const data = await response.json();
+
+        if (!data.question || !Array.isArray(data.answers)
+            || data.answers.length !== 3) {
+            throw new Error('Format Gemini incorrect');
+        }
+
+        renderQuestion(data);
+    } catch (error) {
+        questionText.textContent =
+            'Impossible de joindre Gemini. Vérifie que le serveur Termux est lancé.';
+        answersContainer.innerHTML = '';
+        notify('Connexion Gemini indisponible');
+        console.error(error);
+    } finally {
+        favoriteBtn.disabled = false;
+        setLoading(false);
+    }
+}
+
+function updateFavoriteButton() {
+    if (!currentQuestion) return;
+
+    const exists = favorites.some(item =>
+        item.question === currentQuestion.question
+    );
+
+    favoriteBtn.classList.toggle('saved', exists);
+    favoriteBtn.textContent = exists
+        ? '♥ Enregistrée dans les favoris'
+        : '♡ Ajouter aux favoris';
+}
+
+function saveFavorites() {
+    localStorage.setItem(
+        'questions_favorites',
+        JSON.stringify(favorites)
+    );
+}
+
+function toggleFavorite() {
+    if (!currentQuestion) return;
+
+    const index = favorites.findIndex(item =>
+        item.question === currentQuestion.question
+    );
+
+    if (index >= 0) {
+        favorites.splice(index, 1);
+        notify('Retirée des favoris');
+    } else {
+        favorites.push(currentQuestion);
+        notify('Question enregistrée ♥');
+    }
+
+    saveFavorites();
+    updateFavoriteButton();
+    renderFavorites();
+}
+
+function renderFavorites() {
+    favoritesList.innerHTML = '';
+    emptyFavorites.style.display = favorites.length ? 'none' : 'block';
+
+    favorites.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = 'favorite-card';
+
+        const title = document.createElement('h3');
+        title.textContent = item.question;
+
+        const answerText = document.createElement('p');
+        answerText.textContent = item.answers
+            .map((a, i) => `${i + 1}. ${a}`)
+            .join('\n');
+
+        const actions = document.createElement('div');
+        actions.className = 'favorite-actions';
+
+        const copy = document.createElement('button');
+        copy.textContent = '▢ Copier';
+        copy.addEventListener('click', () => {
+            copyText(item.question + '\n\n' +
+                item.answers.map((a, i) => `${i + 1}. ${a}`).join('\n'));
+        });
+
+        const remove = document.createElement('button');
+        remove.textContent = '♥ Supprimer';
+        remove.addEventListener('click', () => {
+            favorites.splice(index, 1);
+            saveFavorites();
+            renderFavorites();
+            updateFavoriteButton();
+            notify('Favori supprimé');
+        });
+
+        actions.append(copy, remove);
+        card.append(title, answerText, actions);
+        favoritesList.appendChild(card);
+    });
+}
+
+function switchPage(page) {
+    document.querySelectorAll('.page').forEach(el => {
+        el.classList.remove('active');
+    });
+
+    document.querySelectorAll('.nav-btn').forEach(el => {
+        el.classList.toggle('active', el.dataset.page === page);
+    });
+
+    document.getElementById(page + '-page').classList.add('active');
+
+    if (page === 'favorites') {
+        renderFavorites();
+    }
+}
+
+document.querySelectorAll('.nav-btn').forEach(button => {
+    button.addEventListener('click', () => {
+        switchPage(button.dataset.page);
+    });
+});
+
+newQuestionBtn.addEventListener('click', generateQuestion);
+
+copyQuestionBtn.addEventListener('click', () => {
+    if (currentQuestion) {
+        copyText(currentQuestion.question);
+    }
+});
+
+favoriteBtn.addEventListener('click', toggleFavorite);
+
+renderFavorites();
+generateQuestion();
