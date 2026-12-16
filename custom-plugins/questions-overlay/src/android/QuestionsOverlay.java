@@ -96,6 +96,8 @@ public class QuestionsOverlay extends CordovaPlugin {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackground(background(Color.rgb(24,26,43), 20));
         panel.setPadding(dp(8), dp(8), dp(8), dp(8));
+        panel.setLayoutParams(new LinearLayout.LayoutParams(
+            230, 230));
 
         LinearLayout header = new LinearLayout(c);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -120,7 +122,7 @@ public class QuestionsOverlay extends CordovaPlugin {
         answersView = text(answers, 15, Color.LTGRAY);
         scroll.addView(answersView);
         panel.addView(scroll, new LinearLayout.LayoutParams(
-            dp(270), dp(220)));
+            -1, 0, 1f));
 
         root.addView(panel);
         panel.setVisibility(View.GONE);
