@@ -18,9 +18,13 @@
   "cordova": {
     "platforms": [
       "android"
-    ]
+    ],
+    "plugins": {
+      "questions-overlay": {}
+    }
   },
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "questions-overlay": "file:custom-plugins/questions-overlay"
   }
 }

@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,9 +34,6 @@ jobs:
       - name: Add Android platform
         run: cordova platform add android@15.1.0
 
-      - name: Install overlay plugin
-        run: cordova plugin add ./custom-plugins/questions-overlay --nosave
-
       - name: Build APK
         run: cordova build android
 
@@ -44,3 +42,4 @@ jobs:
         with:
           name: Questions-APK
           path: platforms/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

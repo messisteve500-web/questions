@@ -281,6 +281,11 @@ public class QuestionsOverlay extends CordovaPlugin {
             return true;
         }
 
+        if ("checkPermission".equals(action)) {
+            cb.success(permitted() ? "granted" : "denied");
+            return true;
+        }
+
         if ("show".equals(action)) {
             showOverlay(cb);
             return true;

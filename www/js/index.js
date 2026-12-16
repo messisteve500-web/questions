@@ -335,6 +335,58 @@ updateRobotPreview(selectedRobot);
 
 // ===== FIN PERSONNALISATION =====
 
+function finishQuestionsBubbleActivation() {
+    const overlay = window.QuestionsOverlay;
+
+    if (!overlay) {
+        notify("Plugin QuestionsOverlay non disponible.");
+        return;
+    }
+
+    overlay.checkPermission(function (status) {
+        if (String(status) !== "granted") {
+            notify("Autorisation Android non accordée.");
+            return;
+        }
+
+        overlay.show(function () {
+            localStorage.setItem("questions_overlay_active", "true");
+            localStorage.removeItem("questions_overlay_pending");
+            notify("Assistant flottant activé !");
+
+            overlay.setRobot(
+                selectedRobot,
+                function () {
+                    console.log("Robot restauré sur la bulle Android.");
+                },
+                function (error) {
+                    console.error("Erreur de restauration du robot :", error);
+                }
+            );
+
+            if (currentQuestion) {
+                overlay.update(
+                    currentQuestion.question,
+                    currentQuestion.answers,
+                    function () {
+                        console.log("Question initiale synchronisée.");
+                    },
+                    function (error) {
+                        console.error("Erreur de synchronisation :", error);
+                    }
+                );
+            }
+        }, function (error) {
+            localStorage.removeItem("questions_overlay_active");
+            console.error("Erreur d'affichage :", error);
+            notify("Erreur d'affichage : " + error);
+        });
+    }, function (error) {
+        console.error("Erreur de vérification :", error);
+        notify("Impossible de vérifier l'autorisation Android.");
+    });
+}
+
 function activateQuestionsBubble() {
     const overlay = window.QuestionsOverlay;
 
@@ -347,41 +399,10 @@ function activateQuestionsBubble() {
         const result = String(message);
 
         if (result.includes("déjà accordée")) {
-            overlay.show(function () {
-                localStorage.setItem(
-                    "questions_overlay_active",
-                    "true"
-                );
-                notify("Assistant flottant activé !");
-
-                overlay.setRobot(
-                    selectedRobot,
-                    function () {
-                        console.log("Robot restauré sur la bulle Android.");
-                    },
-                    function (error) {
-                        console.error("Erreur de restauration du robot :", error);
-                    }
-                );
-
-                if (currentQuestion) {
-                    overlay.update(
-                        currentQuestion.question,
-                        currentQuestion.answers,
-                        function () {
-                            console.log("Question initiale synchronisée.");
-                        },
-                        function (error) {
-                            console.error("Erreur de synchronisation :", error);
-                        }
-                    );
-                }
-            }, function (err) {
-                console.error(err);
-                notify("Erreur d'affichage : " + err);
-            });
-
+            finishQuestionsBubbleActivation();
         } else if (result.includes("Autorisation demandée")) {
+            localStorage.setItem("questions_overlay_pending", "true");
+
             overlay.setRobot(
                 selectedRobot,
                 function () {
@@ -392,22 +413,25 @@ function activateQuestionsBubble() {
                 }
             );
 
-            localStorage.setItem(
-                "questions_overlay_active",
-                "true"
-            );
-
             notify(
                 "Accorde l'autorisation Android. " +
                 "La bulle apparaîtra à ton retour."
             );
         }
-
-    }, function (err) {
-        console.error(err);
-        notify("Erreur d'autorisation : " + err);
+    }, function (error) {
+        console.error("Erreur d'autorisation :", error);
+        notify("Erreur d'autorisation : " + error);
     });
 }
+
+// Vérification lorsque l'utilisateur revient des paramètres Android.
+document.addEventListener("resume", function () {
+    if (
+        localStorage.getItem("questions_overlay_pending") === "true"
+    ) {
+        finishQuestionsBubbleActivation();
+    }
+}, false);
 
 const activateBubbleButton = document.getElementById(
     "activate-questions-bubble"

@@ -1,6 +1,9 @@
 var exec = require('cordova/exec');
 
 module.exports = {
+    checkPermission: function(success, error) {
+        exec(success, error, 'QuestionsOverlay', 'checkPermission', []);
+    },
     show: function(success, error) {
         exec(success, error, 'QuestionsOverlay', 'show', []);
     },
