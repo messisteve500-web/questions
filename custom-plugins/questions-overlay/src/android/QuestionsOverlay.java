@@ -32,6 +32,22 @@ public class QuestionsOverlay extends CordovaPlugin {
     private String question = "Questions AI";
     private String answers = "";
     private boolean expanded = false;
+    private boolean waitingForPermission = false;
+    private Button bubbleView;
+    private int bubbleColor = Color.rgb(30, 136, 229);
+
+    private int colorForRobot(String robot) {
+        switch (robot) {
+            case "neon": return Color.rgb(0, 220, 180);
+            case "violet": return Color.rgb(145, 70, 230);
+            case "blue-neon": return Color.rgb(0, 180, 255);
+            case "violet-neon": return Color.rgb(190, 0, 255);
+            case "red": return Color.rgb(220, 45, 65);
+            case "black": return Color.rgb(25, 25, 30);
+            case "blue":
+            default: return Color.rgb(30, 136, 229);
+        }
+    }
 
     private int dp(float value) {
         return (int)(value * cordova.getActivity()
@@ -63,6 +79,12 @@ public class QuestionsOverlay extends CordovaPlugin {
         if (root != null) return;
 
         Context c = cordova.getActivity();
+
+        String savedRobot = c.getSharedPreferences(
+            "QuestionsOverlay", Context.MODE_PRIVATE
+        ).getString("robot", "blue");
+        bubbleColor = colorForRobot(savedRobot);
+
         wm = (WindowManager)c.getSystemService(Context.WINDOW_SERVICE);
 
         root = new LinearLayout(c);
@@ -103,13 +125,13 @@ public class QuestionsOverlay extends CordovaPlugin {
         root.addView(panel);
         panel.setVisibility(View.GONE);
 
-        Button bubble = new Button(c);
-        bubble.setText("🤖");
-        bubble.setTextSize(23);
-        bubble.setBackground(background(Color.rgb(85,65,220), 50));
-        bubble.setOnClickListener(v -> togglePanel());
+        bubbleView = new Button(c);
+        bubbleView.setText("🤖");
+        bubbleView.setTextSize(23);
+        bubbleView.setTextColor(Color.WHITE);
+        bubbleView.setBackground(background(bubbleColor, 50));
 
-        root.addView(bubble, new LinearLayout.LayoutParams(
+        root.addView(bubbleView, new LinearLayout.LayoutParams(
             dp(60), dp(60)));
 
         params = new WindowManager.LayoutParams(
@@ -127,7 +149,7 @@ public class QuestionsOverlay extends CordovaPlugin {
         params.y = dp(180);
 
         // Déplacement de la bulle avec le doigt
-        bubble.setOnTouchListener(new View.OnTouchListener() {
+        bubbleView.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
             boolean moved;
@@ -227,6 +249,7 @@ public class QuestionsOverlay extends CordovaPlugin {
                     wm.removeView(root);
                 }
                 root = null;
+                bubbleView = null;
                 panel = null;
                 questionView = null;
                 answersView = null;
@@ -245,12 +268,15 @@ public class QuestionsOverlay extends CordovaPlugin {
             if (permitted()) {
                 cb.success("Autorisation déjà accordée");
             } else {
+                waitingForPermission = true;
+
                 Intent intent = new Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" +
                         cordova.getActivity().getPackageName()));
+
                 cordova.getActivity().startActivity(intent);
-                cb.success("Accorde l'autorisation puis réessaie");
+                cb.success("Autorisation demandée");
             }
             return true;
         }
@@ -293,17 +319,81 @@ public class QuestionsOverlay extends CordovaPlugin {
             return true;
         }
 
-        if ("update".equals(action)) {
-            String q = args.optString(0, "Question");
-            JSONArray a = args.optJSONArray(1);
+        if ("setRobot".equals(action)) {
+            String robot = args.optString(0, "blue");
+
             cordova.getActivity().runOnUiThread(() -> {
-                updateContent(q, a);
-                cb.success("Contenu actualisé");
+                bubbleColor = colorForRobot(robot);
+
+                cordova.getActivity().getSharedPreferences(
+                    "QuestionsOverlay", Context.MODE_PRIVATE
+                ).edit().putString("robot", robot).apply();
+
+                if (bubbleView != null) {
+                    bubbleView.setBackground(background(bubbleColor, 50));
+                }
+
+                cb.success("Robot actualisé : " + robot);
             });
             return true;
         }
 
+        if ("update".equals(action)) {
+            String q = args.optString(0, "Question");
+            JSONArray a = args.optJSONArray(1);
+
+            cordova.getActivity().runOnUiThread(() -> {
+                try {
+                    if (!permitted()) {
+                        cb.error("Autorisation de superposition non accordée");
+                        return;
+                    }
+
+                    createOverlay();
+
+                    if (root.getParent() == null) {
+                        wm.addView(root, params);
+                    }
+
+                    updateContent(q, a);
+                    cb.success("Questions et réponses synchronisées");
+
+                } catch (Exception e) {
+                    cb.error("Erreur de synchronisation : " + e.getMessage());
+                }
+            });
+
+            return true;
+        }
+
         return false;
+    }
+
+    @Override
+    public void onResume(boolean multitasking) {
+        super.onResume(multitasking);
+
+        if (!waitingForPermission) return;
+
+        if (permitted()) {
+            waitingForPermission = false;
+
+            cordova.getActivity().runOnUiThread(() -> {
+                try {
+                    createOverlay();
+
+                    if (root.getParent() == null) {
+                        wm.addView(root, params);
+                    }
+                } catch (Exception e) {
+                    android.util.Log.e(
+                        "QuestionsOverlay",
+                        "Erreur au retour des paramètres",
+                        e
+                    );
+                }
+            });
+        }
     }
 
     @Override

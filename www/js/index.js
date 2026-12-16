@@ -315,6 +315,19 @@ document.querySelectorAll(".robot-option").forEach(btn => {
 document.getElementById("apply-robot").addEventListener("click", () => {
     localStorage.setItem("questions_robot", selectedRobot);
     updateRobotPreview(selectedRobot);
+
+    if (window.QuestionsOverlay) {
+        QuestionsOverlay.setRobot(
+            selectedRobot,
+            function () {
+                console.log("Robot Android actualisé.");
+            },
+            function (error) {
+                console.error("Erreur robot Android :", error);
+            }
+        );
+    }
+
     notify("Robot " + robots[selectedRobot] + " sélectionné !");
 });
 
@@ -331,23 +344,65 @@ function activateQuestionsBubble() {
     }
 
     overlay.requestPermission(function (message) {
-        if (String(message).includes("déjà accordée")) {
+        const result = String(message);
+
+        if (result.includes("déjà accordée")) {
             overlay.show(function () {
                 localStorage.setItem(
                     "questions_overlay_active",
                     "true"
                 );
                 notify("Assistant flottant activé !");
+
+                overlay.setRobot(
+                    selectedRobot,
+                    function () {
+                        console.log("Robot restauré sur la bulle Android.");
+                    },
+                    function (error) {
+                        console.error("Erreur de restauration du robot :", error);
+                    }
+                );
+
+                if (currentQuestion) {
+                    overlay.update(
+                        currentQuestion.question,
+                        currentQuestion.answers,
+                        function () {
+                            console.log("Question initiale synchronisée.");
+                        },
+                        function (error) {
+                            console.error("Erreur de synchronisation :", error);
+                        }
+                    );
+                }
             }, function (err) {
                 console.error(err);
                 notify("Erreur d'affichage : " + err);
             });
-        } else {
+
+        } else if (result.includes("Autorisation demandée")) {
+            overlay.setRobot(
+                selectedRobot,
+                function () {
+                    console.log("Robot sauvegardé avant autorisation Android.");
+                },
+                function (error) {
+                    console.error("Erreur de sauvegarde du robot :", error);
+                }
+            );
+
+            localStorage.setItem(
+                "questions_overlay_active",
+                "true"
+            );
+
             notify(
-                "Autorise l'affichage par-dessus les applications, " +
-                "reviens ici et appuie encore sur Activer."
+                "Accorde l'autorisation Android. " +
+                "La bulle apparaîtra à ton retour."
             );
         }
+
     }, function (err) {
         console.error(err);
         notify("Erreur d'autorisation : " + err);

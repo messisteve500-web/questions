@@ -19,6 +19,9 @@ module.exports = {
             [text]);
     },
 
+    setRobot: function(robot, success, error) {
+        exec(success, error, 'QuestionsOverlay', 'setRobot', [robot]);
+    },
     requestPermission: function(success, error) {
         exec(success, error, 'QuestionsOverlay',
             'requestPermission', []);
