@@ -13,7 +13,8 @@
   "author": "Apache Cordova Team",
   "license": "Apache-2.0",
   "devDependencies": {
-    "cordova-android": "^15.1.0"
+    "cordova-android": "^15.1.0",
+    "questions-overlay": "file:custom-plugins/questions-overlay"
   },
   "cordova": {
     "platforms": [
@@ -24,7 +25,6 @@
     }
   },
   "dependencies": {
-    "express": "^5.3.0",
-    "questions-overlay": "file:custom-plugins/questions-overlay"
+    "express": "^5.3.0"
   }
 }

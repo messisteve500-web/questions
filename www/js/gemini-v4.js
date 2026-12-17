@@ -12,12 +12,50 @@ document.addEventListener("DOMContentLoaded", function () {
 
     let lastQuestions = [];
     let generating = false;
+    let overlayRefreshRequested = false;
 
     function notify(message) {
         if (!toast) return;
         toast.textContent = message;
         toast.classList.add("show");
         setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+
+    function overlayActive() {
+        return !!window.QuestionsOverlay &&
+            (
+                localStorage.getItem("questions_overlay_active") === "true" ||
+                overlayRefreshRequested
+            );
+    }
+
+    function updateFloatingQuestions(questions) {
+        if (!overlayActive()) return;
+
+        QuestionsOverlay.update(
+            "✨ Questions pour faire connaissance",
+            questions,
+            function () {
+                console.log("Questions synchronisées avec la fenêtre flottante.");
+            },
+            function (error) {
+                console.error("Erreur de synchronisation :", error);
+            }
+        );
+    }
+
+    function updateFloatingAnswer(answer) {
+        if (!overlayActive()) return;
+
+        QuestionsOverlay.updateText(
+            answer,
+            function () {
+                console.log("Réponse Gemini synchronisée.");
+            },
+            function (error) {
+                console.error("Erreur panneau flottant :", error);
+            }
+        );
     }
 
     async function copyQuestion(question) {
@@ -49,19 +87,17 @@ document.addEventListener("DOMContentLoaded", function () {
             .map(line => line.trim())
             .filter(Boolean);
 
-        let questions = lines
-            .map(line => line
-                .replace(/^#{1,6}\s*/, "")
-                .replace(/^\*\*/, "")
-                .replace(/\*\*$/, "")
-                .replace(/^(?:question\s*)?\d+\s*[.):\-]\s*/i, "")
-                .replace(/^[-*•]\s*/, "")
-                .trim()
-            )
-            .filter(line =>
-                line.length > 12 &&
-                (line.includes("?") || line.length > 35)
-            );
+        let questions = lines.map(line => line
+            .replace(/^#{1,6}\s*/, "")
+            .replace(/^\*\*/, "")
+            .replace(/\*\*$/, "")
+            .replace(/^(?:question\s*)?\d+\s*[.):\-]\s*/i, "")
+            .replace(/^[-*•]\s*/, "")
+            .trim()
+        ).filter(line =>
+            line.length > 12 &&
+            (line.includes("?") || line.length > 35)
+        );
 
         if (questions.length < 2) {
             questions = (text.match(/[^?]+\?/g) || [])
@@ -94,7 +130,10 @@ document.addEventListener("DOMContentLoaded", function () {
             copy.textContent = "▢";
             copy.type = "button";
             copy.title = "Copier cette question";
-            copy.setAttribute("aria-label", "Copier la question " + (index + 1));
+            copy.setAttribute(
+                "aria-label",
+                "Copier la question " + (index + 1)
+            );
 
             copy.addEventListener("click", () => copyQuestion(question));
 
@@ -115,7 +154,6 @@ document.addEventListener("DOMContentLoaded", function () {
         const oldRefreshText = refresh ? refresh.textContent : "";
 
         if (refreshing) {
-            button.disabled = true;
             if (refresh) refresh.textContent = "⏳ Génération...";
         } else {
             button.textContent = "⏳ Gemini réfléchit...";
@@ -124,7 +162,8 @@ document.addEventListener("DOMContentLoaded", function () {
         const selectedMode = refreshing ? "questions" : mode.value;
 
         if (selectedMode === "questions" && list) {
-            list.innerHTML = '<p class="v7-empty">Gemini prépare de nouvelles questions...</p>';
+            list.innerHTML =
+                '<p class="v7-empty">Gemini prépare de nouvelles questions...</p>';
         }
 
         result.textContent = "🤖 Connexion à Gemini...";
@@ -132,8 +171,12 @@ document.addEventListener("DOMContentLoaded", function () {
         let context = contexte.value.trim();
 
         if (refreshing && lastQuestions.length) {
-            context += "\n\nIMPORTANT : propose 8 nouvelles questions différentes de celles-ci. Ne les répète pas :\n";
-            context += lastQuestions.map((q, i) => (i + 1) + ". " + q).join("\n");
+            context +=
+                "\n\nIMPORTANT : propose 8 nouvelles questions différentes de celles-ci. Ne les répète pas :\n";
+
+            context += lastQuestions
+                .map((q, i) => (i + 1) + ". " + q)
+                .join("\n");
         }
 
         try {
@@ -170,7 +213,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 const questions = extractQuestions(answer);
 
                 if (!questions.length) {
-                    throw new Error("Impossible d'extraire les questions de Gemini.");
+                    throw new Error(
+                        "Impossible d'extraire les questions de Gemini."
+                    );
                 }
 
                 lastQuestions = questions;
@@ -179,25 +224,13 @@ document.addEventListener("DOMContentLoaded", function () {
                 result.textContent =
                     questions.length + " questions proposées par Gemini.";
 
-                notify("Nouvelles questions disponibles !");
-            } else if (list) {
-                list.innerHTML = "";
-            }
+                updateFloatingQuestions(questions);
 
-            // Synchronisation du résultat avec le panneau flottant.
-            if (
-                window.QuestionsOverlay &&
-                localStorage.getItem("questions_overlay_active") === "true"
-            ) {
-                QuestionsOverlay.updateText(
-                    answer,
-                    function () {
-                        console.log("Réponse envoyée au panneau flottant.");
-                    },
-                    function (error) {
-                        console.error("Erreur panneau flottant:", error);
-                    }
-                );
+                notify("Nouvelles questions disponibles !");
+
+            } else {
+                if (list) list.replaceChildren();
+                updateFloatingAnswer(answer);
             }
 
         } catch (error) {
@@ -206,8 +239,14 @@ document.addEventListener("DOMContentLoaded", function () {
                 "\nVérifie que le serveur Gemini est démarré.";
 
             if (list && selectedMode === "questions") {
-                list.innerHTML =
-                    '<p class="v7-empty">Impossible de charger les questions. Réessaie.</p>';
+                list.replaceChildren();
+
+                const message = document.createElement("p");
+                message.className = "v7-empty";
+                message.textContent =
+                    "Impossible de charger les questions. Réessaie.";
+
+                list.appendChild(message);
             }
 
             notify("Erreur Gemini");
@@ -215,6 +254,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         } finally {
             generating = false;
+
             button.disabled = false;
             button.textContent = oldButtonText;
 
@@ -222,15 +262,32 @@ document.addEventListener("DOMContentLoaded", function () {
                 refresh.disabled = false;
                 refresh.textContent = oldRefreshText;
             }
+
+            // Réactive le bouton Android même si Gemini échoue.
+            if (overlayRefreshRequested) {
+                updateFloatingQuestions(lastQuestions);
+                overlayRefreshRequested = false;
+            }
         }
     }
 
-    button.addEventListener("click", () => generateGemini(false));
+    button.addEventListener("click", function () {
+        generateGemini(false);
+    });
 
     if (refresh) {
-        refresh.addEventListener("click", () => {
+        refresh.addEventListener("click", function () {
             mode.value = "questions";
             generateGemini(true);
         });
     }
+
+    // Événement envoyé par le bouton de la fenêtre Android.
+    window.addEventListener("questionsOverlayRefresh", function () {
+        if (generating) return;
+
+        overlayRefreshRequested = true;
+        mode.value = "questions";
+        generateGemini(true);
+    });
 });

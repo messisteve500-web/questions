@@ -1,5 +1,7 @@
 package com.questions.overlay;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -17,6 +19,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.apache.cordova.CordovaPlugin;
 import org.apache.cordova.CallbackContext;
@@ -26,15 +29,20 @@ import org.json.JSONException;
 public class QuestionsOverlay extends CordovaPlugin {
 
     private WindowManager wm;
-    private LinearLayout root, panel;
-    private TextView questionView, answersView;
+    private LinearLayout root, panel, contentContainer;
+    private TextView questionView;
     private WindowManager.LayoutParams params;
-    private String question = "Questions AI";
-    private String answers = "";
+    private Button bubbleView, refreshButton;
+
+    private String question = "Questions pour faire connaissance";
     private boolean expanded = false;
     private boolean waitingForPermission = false;
-    private Button bubbleView;
     private int bubbleColor = Color.rgb(30, 136, 229);
+
+    private int dp(float value) {
+        return (int) (value * cordova.getActivity()
+                .getResources().getDisplayMetrics().density);
+    }
 
     private int colorForRobot(String robot) {
         switch (robot) {
@@ -44,14 +52,8 @@ public class QuestionsOverlay extends CordovaPlugin {
             case "violet-neon": return Color.rgb(190, 0, 255);
             case "red": return Color.rgb(220, 45, 65);
             case "black": return Color.rgb(25, 25, 30);
-            case "blue":
             default: return Color.rgb(30, 136, 229);
         }
-    }
-
-    private int dp(float value) {
-        return (int)(value * cordova.getActivity()
-            .getResources().getDisplayMetrics().density);
     }
 
     private GradientDrawable background(int color, int radius) {
@@ -61,18 +63,99 @@ public class QuestionsOverlay extends CordovaPlugin {
         return d;
     }
 
+    private GradientDrawable borderBackground(
+            int color, int borderColor, int radius) {
+        GradientDrawable d = background(color, radius);
+        d.setStroke(dp(1), borderColor);
+        return d;
+    }
+
     private TextView text(String value, int size, int color) {
         TextView t = new TextView(cordova.getActivity());
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
-        t.setPadding(dp(12), dp(8), dp(12), dp(8));
+        t.setPadding(dp(10), dp(8), dp(10), dp(8));
         return t;
     }
 
     private boolean permitted() {
         return Build.VERSION.SDK_INT < 23 ||
-            Settings.canDrawOverlays(cordova.getActivity());
+                Settings.canDrawOverlays(cordova.getActivity());
+    }
+
+    private void copyQuestion(String value) {
+        try {
+            ClipboardManager clipboard =
+                    (ClipboardManager) cordova.getActivity()
+                    .getSystemService(Context.CLIPBOARD_SERVICE);
+
+            clipboard.setPrimaryClip(
+                    ClipData.newPlainText("Question", value));
+
+            Toast.makeText(
+                    cordova.getActivity(),
+                    "Question copiée !",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+        } catch (Exception e) {
+            Toast.makeText(
+                    cordova.getActivity(),
+                    "Copie impossible",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
+    private void addQuestionCard(String value, int number) {
+        Context c = cordova.getActivity();
+
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(8), dp(7), dp(8), dp(7));
+        card.setBackground(borderBackground(
+                Color.rgb(35, 39, 62),
+                Color.rgb(75, 75, 125),
+                14
+        ));
+
+        LinearLayout.LayoutParams cardParams =
+                new LinearLayout.LayoutParams(
+                        -1, -2
+                );
+        cardParams.setMargins(0, 0, 0, dp(9));
+
+        TextView numberView = text(
+                String.valueOf(number),
+                13,
+                Color.rgb(120, 190, 255)
+        );
+        numberView.setTypeface(null, Typeface.BOLD);
+
+        TextView questionText = text(value, 14, Color.WHITE);
+        questionText.setPadding(dp(7), dp(6), dp(7), dp(6));
+
+        LinearLayout.LayoutParams textParams =
+                new LinearLayout.LayoutParams(0, -2, 1f);
+
+        Button copy = new Button(c);
+        copy.setText("Copier");
+        copy.setTextSize(10);
+        copy.setTextColor(Color.WHITE);
+        copy.setAllCaps(false);
+        copy.setPadding(dp(5), 0, dp(5), 0);
+        copy.setBackground(background(
+                Color.rgb(90, 65, 180), 10
+        ));
+        copy.setOnClickListener(v -> copyQuestion(value));
+
+        card.addView(numberView);
+        card.addView(questionText, textParams);
+        card.addView(copy);
+
+        contentContainer.addView(card, cardParams);
     }
 
     private void createOverlay() {
@@ -81,76 +164,151 @@ public class QuestionsOverlay extends CordovaPlugin {
         Context c = cordova.getActivity();
 
         String savedRobot = c.getSharedPreferences(
-            "QuestionsOverlay", Context.MODE_PRIVATE
+                "QuestionsOverlay", Context.MODE_PRIVATE
         ).getString("robot", "blue");
+
         bubbleColor = colorForRobot(savedRobot);
 
-        wm = (WindowManager)c.getSystemService(Context.WINDOW_SERVICE);
+        wm = (WindowManager) c.getSystemService(
+                Context.WINDOW_SERVICE
+        );
 
         root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.RIGHT);
-        root.setPadding(dp(6), dp(6), dp(6), dp(6));
+        root.setPadding(dp(5), dp(5), dp(5), dp(5));
 
         panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(background(Color.rgb(24,26,43), 20));
-        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
-        panel.setLayoutParams(new LinearLayout.LayoutParams(
-            230, 230));
+        panel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        panel.setBackground(borderBackground(
+                Color.rgb(19, 21, 39),
+                Color.rgb(105, 75, 190),
+                22
+        ));
 
+        int screenWidth = c.getResources()
+                .getDisplayMetrics().widthPixels;
+        int screenHeight = c.getResources()
+                .getDisplayMetrics().heightPixels;
+
+        int panelWidth = Math.min(dp(340), screenWidth - dp(24));
+        int panelHeight = Math.min(dp(500), screenHeight - dp(200));
+
+        panel.setLayoutParams(new LinearLayout.LayoutParams(
+                Math.max(dp(220), panelWidth),
+                Math.max(dp(300), panelHeight)
+        ));
+
+        // En-tête
         LinearLayout header = new LinearLayout(c);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView title = text("🤖 Questions AI", 17, Color.WHITE);
+        TextView title = text("🤖 Questions AI", 18, Color.WHITE);
         title.setTypeface(null, Typeface.BOLD);
+
         header.addView(title, new LinearLayout.LayoutParams(
-            0, -2, 1));
+                0, -2, 1f
+        ));
 
         Button close = new Button(c);
         close.setText("✕");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(17);
+        close.setBackground(background(
+                Color.rgb(65, 48, 95), 30
+        ));
         close.setOnClickListener(v -> togglePanel());
-        header.addView(close);
+
+        header.addView(close, new LinearLayout.LayoutParams(
+                dp(42), dp(42)
+        ));
 
         panel.addView(header);
 
-        questionView = text(question, 16, Color.WHITE);
+        TextView subtitle = text(
+                "Tes idées de conversation, générées par Gemini",
+                11,
+                Color.rgb(165, 170, 205)
+        );
+        panel.addView(subtitle);
+
+        questionView = text(
+                question, 15, Color.rgb(140, 195, 255)
+        );
         questionView.setTypeface(null, Typeface.BOLD);
         panel.addView(questionView);
 
+        // Zone défilante des questions
         ScrollView scroll = new ScrollView(c);
-        answersView = text(answers, 15, Color.LTGRAY);
-        scroll.addView(answersView);
+        scroll.setFillViewport(false);
+
+        contentContainer = new LinearLayout(c);
+        contentContainer.setOrientation(LinearLayout.VERTICAL);
+        contentContainer.setPadding(
+                dp(2), dp(5), dp(2), dp(5)
+        );
+
+        scroll.addView(contentContainer);
+
         panel.addView(scroll, new LinearLayout.LayoutParams(
-            -1, 0, 1f));
+                -1, 0, 1f
+        ));
+
+        // Bouton de génération Gemini
+        refreshButton = new Button(c);
+        refreshButton.setText("↻  Changer les questions");
+        refreshButton.setTextColor(Color.WHITE);
+        refreshButton.setTextSize(13);
+        refreshButton.setAllCaps(false);
+        refreshButton.setTypeface(null, Typeface.BOLD);
+        refreshButton.setBackground(background(
+                Color.rgb(105, 65, 205), 15
+        ));
+
+        LinearLayout.LayoutParams refreshParams =
+                new LinearLayout.LayoutParams(-1, dp(48));
+        refreshParams.setMargins(0, dp(8), 0, dp(3));
+
+        panel.addView(refreshButton, refreshParams);
+
+        refreshButton.setOnClickListener(v -> {
+            refreshButton.setEnabled(false);
+            refreshButton.setText("⏳ Gemini réfléchit...");
+            triggerRefresh();
+        });
 
         root.addView(panel);
         panel.setVisibility(View.GONE);
 
+        // Bulle flottante réduite
         bubbleView = new Button(c);
         bubbleView.setText("🤖");
-        bubbleView.setTextSize(23);
+        bubbleView.setTextSize(18);
         bubbleView.setTextColor(Color.WHITE);
+        bubbleView.setPadding(0, 0, 0, 0);
         bubbleView.setBackground(background(bubbleColor, 50));
 
         root.addView(bubbleView, new LinearLayout.LayoutParams(
-            dp(60), dp(60)));
+                dp(44), dp(44)
+        ));
 
         params = new WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            Build.VERSION.SDK_INT >= 26
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT);
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                Build.VERSION.SDK_INT >= 26
+                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+        );
 
         params.gravity = Gravity.TOP | Gravity.RIGHT;
         params.x = dp(12);
         params.y = dp(180);
 
-        // Déplacement de la bulle avec le doigt
+        // Déplacement de la bulle
         bubbleView.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
@@ -168,14 +326,21 @@ public class QuestionsOverlay extends CordovaPlugin {
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
-                        int dx = (int)(downX - e.getRawX());
-                        int dy = (int)(e.getRawY() - downY);
+                        int dx = (int) (downX - e.getRawX());
+                        int dy = (int) (e.getRawY() - downY);
+
                         if (Math.abs(dx) > dp(5) ||
-                            Math.abs(dy) > dp(5)) moved = true;
+                                Math.abs(dy) > dp(5)) {
+                            moved = true;
+                        }
+
                         params.x = Math.max(0, startX + dx);
                         params.y = Math.max(0, startY + dy);
-                        try { wm.updateViewLayout(root, params); }
-                        catch (Exception ignored) {}
+
+                        try {
+                            wm.updateViewLayout(root, params);
+                        } catch (Exception ignored) {}
+
                         return true;
 
                     case MotionEvent.ACTION_UP:
@@ -187,40 +352,80 @@ public class QuestionsOverlay extends CordovaPlugin {
         });
     }
 
-    private void togglePanel() {
-        if (panel == null) return;
-        expanded = !expanded;
-        panel.setVisibility(expanded ? View.VISIBLE : View.GONE);
+    private void triggerRefresh() {
+        cordova.getActivity().runOnUiThread(() -> {
+            try {
+                if (webView != null && webView.getEngine() != null) {
+                    webView.getEngine().evaluateJavascript(
+                            "window.dispatchEvent(new Event('questionsOverlayRefresh'));",
+                            null
+                    );
+                } else {
+                    resetRefreshButton();
+                }
+            } catch (Exception e) {
+                resetRefreshButton();
+            }
+        });
     }
 
-    private void updateContent(String q, JSONArray a) {
-        question = q;
-        StringBuilder b = new StringBuilder();
-
-        if (a != null) {
-            for (int i = 0; i < a.length(); i++) {
-                b.append("• ")
-                 .append(a.optString(i))
-                 .append("\n\n");
-            }
+    private void resetRefreshButton() {
+        if (refreshButton != null) {
+            refreshButton.setEnabled(true);
+            refreshButton.setText("↻  Changer les questions");
         }
+    }
 
-        answers = b.toString();
+    private void togglePanel() {
+        if (panel == null) return;
+
+        expanded = !expanded;
+        panel.setVisibility(
+                expanded ? View.VISIBLE : View.GONE
+        );
+    }
+
+    private void updateContent(String q, JSONArray questions) {
+        question = q;
 
         if (questionView != null) {
             questionView.setText(question);
-            answersView.setText(answers);
         }
+
+        if (contentContainer == null) return;
+
+        contentContainer.removeAllViews();
+
+        if (questions != null) {
+            for (int i = 0; i < questions.length(); i++) {
+                String value = questions.optString(i, "").trim();
+
+                if (!value.isEmpty()) {
+                    addQuestionCard(value, i + 1);
+                }
+            }
+        }
+
+        resetRefreshButton();
     }
 
     private void updateTextContent(String value) {
         question = "🤖 Réponse Gemini";
-        answers = value;
 
         if (questionView != null) {
             questionView.setText(question);
-            answersView.setText(answers);
         }
+
+        if (contentContainer != null) {
+            contentContainer.removeAllViews();
+
+            TextView answer = text(value, 14, Color.WHITE);
+            answer.setPadding(dp(10), dp(12), dp(10), dp(12));
+
+            contentContainer.addView(answer);
+        }
+
+        resetRefreshButton();
     }
 
     private void showOverlay(CallbackContext cb) {
@@ -238,6 +443,7 @@ public class QuestionsOverlay extends CordovaPlugin {
                 }
 
                 cb.success("Bulle Questions affichée");
+
             } catch (Exception e) {
                 cb.error(e.getMessage());
             }
@@ -250,12 +456,17 @@ public class QuestionsOverlay extends CordovaPlugin {
                 if (root != null && root.getParent() != null) {
                     wm.removeView(root);
                 }
+
                 root = null;
                 bubbleView = null;
                 panel = null;
                 questionView = null;
-                answersView = null;
+                contentContainer = null;
+                refreshButton = null;
+                expanded = false;
+
                 cb.success("Bulle masquée");
+
             } catch (Exception e) {
                 cb.error(e.getMessage());
             }
@@ -263,8 +474,11 @@ public class QuestionsOverlay extends CordovaPlugin {
     }
 
     @Override
-    public boolean execute(String action, JSONArray args,
-                           CallbackContext cb) throws JSONException {
+    public boolean execute(
+            String action,
+            JSONArray args,
+            CallbackContext cb
+    ) throws JSONException {
 
         if ("requestPermission".equals(action)) {
             if (permitted()) {
@@ -273,9 +487,10 @@ public class QuestionsOverlay extends CordovaPlugin {
                 waitingForPermission = true;
 
                 Intent intent = new Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" +
-                        cordova.getActivity().getPackageName()));
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" +
+                                cordova.getActivity().getPackageName())
+                );
 
                 cordova.getActivity().startActivity(intent);
                 cb.success("Autorisation demandée");
@@ -319,6 +534,7 @@ public class QuestionsOverlay extends CordovaPlugin {
                     panel.setVisibility(View.VISIBLE);
 
                     cb.success("Réponse Gemini affichée");
+
                 } catch (Exception e) {
                     cb.error(e.getMessage());
                 }
@@ -333,11 +549,13 @@ public class QuestionsOverlay extends CordovaPlugin {
                 bubbleColor = colorForRobot(robot);
 
                 cordova.getActivity().getSharedPreferences(
-                    "QuestionsOverlay", Context.MODE_PRIVATE
+                        "QuestionsOverlay", Context.MODE_PRIVATE
                 ).edit().putString("robot", robot).apply();
 
                 if (bubbleView != null) {
-                    bubbleView.setBackground(background(bubbleColor, 50));
+                    bubbleView.setBackground(
+                            background(bubbleColor, 50)
+                    );
                 }
 
                 cb.success("Robot actualisé : " + robot);
@@ -346,8 +564,10 @@ public class QuestionsOverlay extends CordovaPlugin {
         }
 
         if ("update".equals(action)) {
-            String q = args.optString(0, "Question");
-            JSONArray a = args.optJSONArray(1);
+            String q = args.optString(
+                    0, "Questions pour faire connaissance"
+            );
+            JSONArray questions = args.optJSONArray(1);
 
             cordova.getActivity().runOnUiThread(() -> {
                 try {
@@ -362,14 +582,17 @@ public class QuestionsOverlay extends CordovaPlugin {
                         wm.addView(root, params);
                     }
 
-                    updateContent(q, a);
-                    cb.success("Questions et réponses synchronisées");
+                    updateContent(q, questions);
+                    expanded = true;
+                    panel.setVisibility(View.VISIBLE);
+
+                    cb.success("Questions synchronisées");
 
                 } catch (Exception e) {
-                    cb.error("Erreur de synchronisation : " + e.getMessage());
+                    cb.error("Erreur de synchronisation : " +
+                            e.getMessage());
                 }
             });
-
             return true;
         }
 
@@ -392,11 +615,12 @@ public class QuestionsOverlay extends CordovaPlugin {
                     if (root.getParent() == null) {
                         wm.addView(root, params);
                     }
+
                 } catch (Exception e) {
                     android.util.Log.e(
-                        "QuestionsOverlay",
-                        "Erreur au retour des paramètres",
-                        e
+                            "QuestionsOverlay",
+                            "Erreur au retour des paramètres",
+                            e
                     );
                 }
             });
@@ -410,6 +634,7 @@ public class QuestionsOverlay extends CordovaPlugin {
                 wm.removeView(root);
             }
         } catch (Exception ignored) {}
+
         super.onDestroy();
     }
 }
